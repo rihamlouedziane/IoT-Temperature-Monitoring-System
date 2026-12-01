@@ -92,6 +92,7 @@ def obtenir_periode(periode, date_selection):
     return debut, fin, debut_dt, fin_dt
 
 
+
 def statistiques(request):
     periode = request.GET.get('periode', 'jour')
 
@@ -111,89 +112,34 @@ def statistiques(request):
         periode, date_selection
     )
 
+    # Récupérer toutes les mesures individuelles
     mesures = Dht11.objects.filter(
         dt__gte=debut_dt,
         dt__lt=fin_dt,
-        temp__isnull=False,
-        hum__isnull=False
+        temp__isnull=False
     ).order_by('dt')
-
-    # Regrouper les mesures par intervalle
-    groupes = defaultdict(lambda: {
-        'total_temp': 0,
-        'total_hum': 0,
-        'nombre': 0
-    })
-
-    for mesure in mesures.iterator():
-        date_locale = timezone.localtime(mesure.dt)
-
-        if periode in ['jour', 'semaine']:
-            # Une moyenne toutes les 20 minutes
-            minute = (date_locale.minute // 20) * 20
-
-            intervalle = date_locale.replace(
-                minute=minute,
-                second=0,
-                microsecond=0
-            )
-
-            cle = intervalle
-
-        elif periode == 'mois':
-            # Une moyenne par jour
-            cle = date_locale.date()
-
-        else:
-            # Une moyenne par mois
-            cle = date_locale.month
-
-        groupes[cle]['total_temp'] += mesure.temp
-        groupes[cle]['total_hum'] += mesure.hum
-        groupes[cle]['nombre'] += 1
 
     labels = []
     temperatures = []
-    humidites = []
-    dates_detail = []
 
-    for cle in sorted(groupes.keys()):
-        groupe = groupes[cle]
-        nombre = groupe['nombre']
+    for mesure in mesures:
+        date_locale = timezone.localtime(mesure.dt)
 
-        temperature = round(groupe['total_temp'] / nombre, 1)
-        humidite = round(groupe['total_hum'] / nombre, 1)
+        # Date et heure complètes pour chaque mesure
+        labels.append(
+            date_locale.strftime('%d/%m/%Y %H:%M:%S')
+        )
 
-        if periode == 'jour':
-            labels.append(cle.strftime('%H:%M'))
-            dates_detail.append(debut.isoformat())
-
-        elif periode == 'semaine':
-            labels.append(cle.strftime('%d/%m %H:%M'))
-            dates_detail.append(cle.date().isoformat())
-
-        elif periode == 'mois':
-            labels.append(cle.strftime('%d/%m/%Y'))
-            dates_detail.append(cle.isoformat())
-
-        else:
-            labels.append(datetime(
-                date_selection.year, cle, 1
-            ).strftime('%m/%Y'))
-            dates_detail.append('')
-
-        temperatures.append(temperature)
-        humidites.append(humidite)
+        temperatures.append(float(mesure.temp))
 
     return render(request, 'statistiques.html', {
         'periode': periode,
         'date_selection': date_selection.isoformat(),
         'labels': labels,
         'temperatures': temperatures,
-        'humidites': humidites,
-        'dates_detail': dates_detail,
-        'nombre_mesures': mesures.count()
+        'nombre_mesures': mesures.count(),
     })
+
 
 
 def detail_jour(request, date_jour):

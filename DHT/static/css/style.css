@@ -3,6 +3,7 @@
    1. BASE ET CONFIGURATION GENERALE
 ===================================================== */
 
+
 :root {
     --primary: #2563eb;
     --primary-dark: #1d4ed8;
@@ -1150,5 +1151,452 @@ nav a:hover {
 @media (max-width: 700px) {
     .welcome-actions {
         width: 100%;
+    }
+}
+
+
+
+
+
+
+/* ==================================
+   DASHBOARD IOT
+================================== */
+
+.dashboard {
+    width: 100%;
+    max-width: 1250px;
+    margin: 25px auto;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+/* TITRE */
+
+.dashboard-title {
+    text-align: center;
+    margin-bottom: 35px;
+}
+
+.dashboard-title h2 {
+    color: #34495e;
+    font-size: 30px;
+    margin-bottom: 15px;
+}
+
+.dashboard-title a {
+    color: #356fba;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+/* GRILLE DES CARTES */
+
+.dashboard .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    align-items: stretch;
+}
+
+/* CARTE */
+
+.dashboard .overview-card {
+    background: #e8f6f8;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #d5e8ec;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    min-width: 0;
+}
+
+/* EN-TETE BLEU */
+
+.dashboard .card-header {
+    background: #438edb;
+    color: white;
+    text-align: center;
+    padding: 15px 10px;
+    font-size: 17px;
+    font-weight: bold;
+}
+
+/* CONTENU CARTE */
+
+.dashboard .card-body {
+    padding: 22px 18px;
+    text-align: center;
+    min-height: 190px;
+    box-sizing: border-box;
+}
+
+/* VALEURS */
+
+.dashboard .measurement-value {
+    font-size: 38px;
+    font-weight: 600;
+    color: #333;
+    margin: 5px 0;
+}
+
+.dashboard .measurement-date {
+    color: #718096;
+    font-size: 13px;
+    margin: 10px 0 22px;
+}
+
+/* BOUTONS */
+
+.dashboard .card-button {
+    display: inline-block;
+    background: #438edb;
+    color: white;
+    padding: 10px 15px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.2s;
+}
+
+.dashboard .card-button:hover {
+    background: #286bb5;
+}
+
+/* INCIDENTS */
+
+.dashboard .incident-body {
+    text-align: left;
+}
+
+.dashboard .incident-message {
+    font-weight: bold;
+    margin-top: 0;
+}
+
+.dashboard .incident-message.normal {
+    color: #27965c;
+}
+
+.dashboard .incident-message.active {
+    color: #dc3545;
+}
+
+.dashboard .alert-counter {
+    font-weight: 600;
+    margin: 18px 0;
+}
+
+.dashboard .incident-body .card-button {
+    display: block;
+    width: fit-content;
+    margin: 20px auto 0;
+}
+
+/* DERNIERE RECEPTION */
+
+.dashboard .dashboard-panel {
+    background: white;
+    border-radius: 12px;
+    padding: 22px;
+    margin-top: 30px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.dashboard .dashboard-panel h3 {
+    color: #34495e;
+    margin-top: 0;
+    margin-bottom: 20px;
+}
+
+.dashboard .reception-info {
+    display: flex;
+    justify-content: space-around;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.dashboard .reception-info div {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dashboard .reception-info span {
+    color: #718096;
+    font-size: 13px;
+}
+
+.dashboard .reception-info strong {
+    color: #34495e;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 850px) {
+    .dashboard .overview-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .dashboard .overview-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-title h2 {
+        font-size: 23px;
+    }
+
+    .dashboard .reception-info {
+        flex-direction: column;
+    }
+}
+
+
+
+/* PAGE STATISTIQUES */
+
+.stats-page {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+/* FILTRES */
+
+.filter-panel {
+    background: #ffffff;
+    padding: 22px;
+    border-radius: 14px;
+    border: 1px solid #e5e7eb;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+}
+
+.filter-form {
+    display: flex;
+    align-items: end;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-width: 180px;
+}
+
+.filter-field label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+}
+
+.filter-field select,
+.filter-field input {
+    width: 100%;
+    height: 43px;
+    padding: 0 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1f2937;
+    font-size: 14px;
+    outline: none;
+}
+
+.filter-field select:focus,
+.filter-field input:focus {
+    border-color: #2563eb;
+}
+
+/* BOUTONS */
+
+.primary-button,
+.excel-button {
+    height: 43px;
+    padding: 0 20px;
+    border-radius: 8px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: 0.2s;
+}
+
+.primary-button {
+    background: #2563eb;
+    color: white;
+    border: none;
+}
+
+.primary-button:hover {
+    background: #1d4ed8;
+}
+
+.excel-button {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.excel-button:hover {
+    background: #d1fae5;
+}
+
+/* CARTE DU GRAPHIQUE */
+
+.chart-panel {
+    background: #ffffff;
+    padding: 25px;
+    border-radius: 14px;
+    border: 1px solid #e5e7eb;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+}
+
+.chart-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.chart-heading h3 {
+    color: #111827;
+    font-size: 19px;
+    margin: 0 0 7px;
+}
+
+.chart-heading p {
+    color: #6b7280;
+    font-size: 13px;
+    margin: 0;
+}
+
+.count-badge {
+    background: #eff6ff;
+    color: #1d4ed8;
+    padding: 9px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* INFORMATIONS TEMPERATURE */
+
+.chart-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.temperature-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.chart-info div:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.chart-info strong {
+    color: #1f2937;
+    font-size: 14px;
+}
+
+.chart-info span {
+    color: #6b7280;
+    font-size: 12px;
+}
+
+/* CONTENEUR DU GRAPHIQUE */
+
+.chart-container {
+    position: relative;
+    width: 100%;
+    height: 430px;
+}
+
+.chart-help {
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid #e5e7eb;
+    color: #6b7280;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* AUCUNE DONNEE */
+
+.empty-state {
+    text-align: center;
+    padding: 65px 20px;
+}
+
+.empty-icon {
+    font-size: 38px;
+    margin-bottom: 15px;
+}
+
+.empty-state h3 {
+    color: #1f2937;
+    font-size: 17px;
+    margin-bottom: 8px;
+}
+
+.empty-state p {
+    color: #6b7280;
+    font-size: 13px;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 768px) {
+
+    .filter-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .filter-field {
+        width: 100%;
+    }
+
+    .primary-button,
+    .excel-button {
+        width: 100%;
+    }
+
+    .chart-panel {
+        padding: 16px;
+    }
+
+    .chart-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .chart-container {
+        height: 350px;
     }
 }

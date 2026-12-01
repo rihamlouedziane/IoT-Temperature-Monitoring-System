@@ -1,130 +1,122 @@
 
 document.addEventListener("DOMContentLoaded", function () {
 
-    const temperatureCanvas = document.getElementById("temperatureChart");
-    const humidityCanvas = document.getElementById("humidityChart");
+    const canvas = document.getElementById("temperatureChart");
+    const labelsElement = document.getElementById("labels-data");
+    const temperaturesElement = document.getElementById("temperature-data");
 
-    if (typeof Chart === "undefined") {
-        console.error("Chart.js n'est pas chargé.");
+    // Vérifier que les éléments existent
+    if (!canvas || !labelsElement || !temperaturesElement) {
         return;
     }
 
-    if (!temperatureCanvas || !humidityCanvas) {
-        console.error("Les graphiques sont introuvables.");
+    // Récupérer les données envoyées par Django
+    const labels = JSON.parse(labelsElement.textContent);
+    const temperatures = JSON.parse(temperaturesElement.textContent);
+
+    if (labels.length === 0 || temperatures.length === 0) {
         return;
     }
 
-    const labels = JSON.parse(
-        document.getElementById("labels-data").textContent
-    );
+    // Créer le graphique linéaire
+    new Chart(canvas, {
 
-    const temperatures = JSON.parse(
-        document.getElementById("temperature-data").textContent
-    );
+        type: "line",
 
-    const humidites = JSON.parse(
-        document.getElementById("humidity-data").textContent
-    );
+        data: {
+            labels: labels,
 
-    const dates = JSON.parse(
-        document.getElementById("dates-data").textContent
-    );
+            datasets: [{
+                label: "Température (°C)",
 
-    function creerGraphique(canvas, titre, valeurs, couleur, unite) {
+                data: temperatures,
 
-        return new Chart(canvas.getContext("2d"), {
-            type: "bar",
+                borderColor: "#2563eb",
+                backgroundColor: "rgba(37, 99, 235, 0.10)",
 
-            data: {
-                labels: labels,
+                borderWidth: 2,
 
-                datasets: [{
-                    label: titre,
-                    data: valeurs,
-                    backgroundColor: couleur,
-                    borderColor: couleur,
-                    borderWidth: 1,
-                    borderRadius: 5,
-                    maxBarThickness: 35
-                }]
+                pointRadius: labels.length > 100 ? 0 : 3,
+                pointHoverRadius: 6,
+
+                pointBackgroundColor: "#2563eb",
+                pointBorderColor: "#ffffff",
+                pointBorderWidth: 2,
+
+                fill: true,
+
+                tension: 0.25
+            }]
+        },
+
+        options: {
+
+            responsive: true,
+            maintainAspectRatio: false,
+
+            interaction: {
+                mode: "nearest",
+                intersect: false
             },
 
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
+            plugins: {
 
-                plugins: {
-                    legend: {
-                        display: false
-                    },
-
-                    tooltip: {
-                        callbacks: {
-                            label: function (context) {
-                                return titre + " : " +
-                                    context.parsed.y + unite;
-                            }
-                        }
-                    }
+                legend: {
+                    display: false
                 },
 
-                scales: {
-                    x: {
-                        title: {
-                            display: true,
-                            text: "Heure / Date"
+                tooltip: {
+                    enabled: true,
+
+                    callbacks: {
+                        title: function (context) {
+                            return context[0].label;
                         },
 
-                        ticks: {
-                            autoSkip: true,
-                            maxTicksLimit: 24,
-                            maxRotation: 45,
-                            minRotation: 0
+                        label: function (context) {
+                            return "Température : " +
+                                context.parsed.y + " °C";
                         }
+                    }
+                }
+            },
+
+            scales: {
+
+                x: {
+                    title: {
+                        display: true,
+                        text: "Date et heure"
                     },
 
-                    y: {
-                        beginAtZero: titre === "Humidité",
-                        title: {
-                            display: true,
-                            text: titre + " (" + unite + ")"
-                        }
+                    ticks: {
+                        autoSkip: true,
+                        maxTicksLimit: 12,
+                        maxRotation: 60,
+                        minRotation: 30
+                    },
+
+                    grid: {
+                        display: false
                     }
                 },
 
-                onClick: function (event, elements) {
+                y: {
+                    title: {
+                        display: true,
+                        text: "Température (°C)"
+                    },
 
-                    if (elements.length === 0) {
-                        return;
-                    }
+                    ticks: {
+                        callback: function (value) {
+                            return value + " °C";
+                        }
+                    },
 
-                    const index = elements[0].index;
-                    const date = dates[index];
-
-                    if (date) {
-                        window.location.href = "/jour/" + date + "/";
-                    }
+                    beginAtZero: false
                 }
             }
-        });
-    }
-
-    // Graphique de température
-    creerGraphique(
-        temperatureCanvas,
-        "Température",
-        temperatures,
-        "rgba(239, 125, 65, 0.75)",
-        " °C"
-    );
-
-    // Graphique d'humidité
-    creerGraphique(
-        humidityCanvas,
-        "Humidité",
-        humidites,
-        "rgba(45, 145, 210, 0.75)",
-        " %"
-    );
+        }
+    });
 
 });
