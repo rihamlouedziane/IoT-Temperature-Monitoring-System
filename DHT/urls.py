@@ -73,4 +73,5 @@ path(
     views.repondre_alerte,
     name='repondre_alerte'
 ),
+path('api/led/', views.api_led, name='api_led'),
 ]

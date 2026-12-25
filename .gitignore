@@ -1,12 +1,18 @@
+# Environnement Python
+venv/
+.venv/
 __pycache__/
 *.py[cod]
-.venv/
-venv/
-env/
-.idea/
-*.sqlite3
+
+# Django
 .env
-.env.*
-!.env.example
-media/
+db.sqlite3
 staticfiles/
+media/
+
+# IDE
+.vscode/
+.idea/
+
+# Arduino - fichiers contenant des identifiants
+secrets.h

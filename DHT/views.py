@@ -23,6 +23,10 @@ from django.shortcuts import render, get_object_or_404
 from django.db.models import Count
 from django.core import signing
 from .models import Incident, IncidentAlert, AlertDelivery, OperatorResponse
+from django.http import JsonResponse
+from django.conf import settings
+from django.views.decorators.http import require_GET
+import paho.mqtt.publish as publish
 
 def dashboard(request):
     # Dernière mesure du capteur
@@ -469,3 +473,38 @@ def admin_logout(request):
     logout(request)
 
     return redirect("admin_login")
+
+@require_GET
+def api_led(request):
+    cmd = request.GET.get("cmd", "").upper()
+
+    if cmd not in ["ON", "OFF"]:
+        return JsonResponse({
+            "status": "error",
+            "message": "Commande invalide"
+        }, status=400)
+
+    try:
+        device_id = "esp8266-001"
+
+        topic = settings.MQTT_TOPIC_LED_FMT.format(
+            device_id=device_id
+        )
+
+        publish.single(
+            topic,
+            payload=cmd,
+            hostname=settings.MQTT_HOST,
+            port=settings.MQTT_PORT
+        )
+
+        return JsonResponse({
+            "status": "ok",
+            "cmd": cmd
+        })
+
+    except Exception as e:
+        return JsonResponse({
+            "status": "error",
+            "message": str(e)
+        }, status=500)

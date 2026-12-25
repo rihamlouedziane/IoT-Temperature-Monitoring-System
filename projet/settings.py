@@ -154,3 +154,11 @@ TELEGRAM_CHAT_ID = "9012364588"
 
 
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")
+
+# Configuration MQTT
+# Configuration MQTT
+MQTT_HOST = "127.0.0.1"
+MQTT_PORT = 1883
+
+MQTT_TOPIC_DHT = "sensors/+/dht11"
+MQTT_TOPIC_LED_FMT = "devices/{device_id}/cmd/led"
