@@ -1,171 +1,576 @@
-
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}Dashboard IoT{% endblock %}
-
-{% block extra_head %}
-<meta http-equiv="refresh" content="5">
-{% endblock %}
+{% block title %}Cold Chain Dashboard{% endblock %}
 
 {% block content %}
 
-<div class="dashboard">
+<div class="dashboard-container">
 
-    <!-- TITRE -->
-    <div class="dashboard-title">
-        <h2>Dashboard Température & Humidité (DHT11)</h2>
+    <!-- COLONNE GAUCHE -->
+    <div class="left-panel">
 
-        <a href="{% url 'historique_incidents' %}">
-            📁 Voir la page d'archives des incidents
-        </a>
+        <!-- EN-TETE -->
+        <div class="top-header">
+            <div class="user-info">
+                <h1>{{ request.user.username }}</h1>
+
+                {% if operateur %}
+                    <p>{{ operateur.get_role_display }}</p>
+                {% else %}
+                    <p>Opérateur</p>
+                {% endif %}
+            </div>
+
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="logout-btn">
+                    Déconnexion
+                </button>
+            </form>
+        </div>
+
+        <!-- ARCHIVE -->
+        <div class="archive-section">
+            <a href="{% url 'historique_incidents' %}" class="archive-btn">
+                Archive des incidents
+            </a>
+        </div>
+
+        
+<!-- CARTES TEMPERATURE ET HUMIDITE -->
+<div class="measurements">
+
+    <!-- TEMPERATURE -->
+    <div class="measurement-card">
+        <h2>Température</h2>
+
+        <div class="measurement-value">
+            {% if mesure and mesure.temp != None %}
+                {{ mesure.temp }} °C
+            {% else %}
+                -- °C
+            {% endif %}
+        </div>
+
+        <p class="measurement-age">
+            Âge :
+            {% if mesure %}
+                {{ mesure.dt|timesince }}
+            {% else %}
+                Aucune mesure
+            {% endif %}
+        </p>
+
+        <button type="button"
+                class="graph-btn"
+                onclick="toggleGraph('temperature')">
+            📈 Graphique
+        </button>
     </div>
 
-    <!-- TROIS CARTES -->
-    <section class="overview-grid">
+    <!-- HUMIDITE -->
+    <div class="measurement-card">
+        <h2>Humidité</h2>
 
-        <!-- TEMPERATURE -->
-        <article class="overview-card">
+        <div class="measurement-value">
+            {% if mesure and mesure.hum != None %}
+                {{ mesure.hum }} %
+            {% else %}
+                -- %
+            {% endif %}
+        </div>
 
-            <div class="card-header">
-                Température
-            </div>
+        <p class="measurement-age">
+            Âge :
+            {% if mesure %}
+                {{ mesure.dt|timesince }}
+            {% else %}
+                Aucune mesure
+            {% endif %}
+        </p>
 
-            <div class="card-body">
-                <div class="measurement-value">
-                    {% if mesure %}
-                        {{ mesure.temp|default_if_none:"--" }}
-                    {% else %}
-                        --
-                    {% endif %}
-                    °C
-                </div>
+        <button type="button"
+                class="graph-btn"
+                onclick="toggleGraph('humidity')">
+            📈 Graphique
+        </button>
+    </div>
 
-                <p class="measurement-date">
-                    {% if mesure %}
-                        {{ mesure.dt|timesince }}
-                    {% else %}
-                        Aucune mesure
-                    {% endif %}
-                </p>
+    <!-- GRAPHIQUE TEMPERATURE PLEINE LARGEUR -->
+    <div id="temperature-graph" class="graph-container graph-full hidden">
+        <canvas id="temperatureChart"></canvas>
+    </div>
 
-                <a href="{% url 'statistiques' %}" class="card-button">
-                    Voir graphe température
-                </a>
-            </div>
-
-        </article>
-
-        <!-- HUMIDITE -->
-        <article class="overview-card">
-
-            <div class="card-header">
-                Humidité
-            </div>
-
-            <div class="card-body">
-                <div class="measurement-value">
-                    {% if mesure %}
-                        {{ mesure.hum|default_if_none:"--" }}
-                    {% else %}
-                        --
-                    {% endif %}
-                    %
-                </div>
-
-                <p class="measurement-date">
-                    {% if mesure %}
-                        {{ mesure.dt|timesince }}
-                    {% else %}
-                        Aucune mesure
-                    {% endif %}
-                </p>
-
-                <a href="{% url 'statistiques' %}" class="card-button">
-                    Voir graphe humidité
-                </a>
-            </div>
-
-        </article>
-
-        <!-- INCIDENTS -->
-        <article class="overview-card">
-
-            <div class="card-header">
-                Incidents
-            </div>
-
-            <div class="card-body incident-body">
-
-                {% if incident_actif %}
-                    <p class="incident-message active">
-                        Incident en cours
-                    </p>
-                {% else %}
-                    <p class="incident-message normal">
-                        Pas d'incident
-                    </p>
-                {% endif %}
-
-                <p>
-                    Température normale : 2 °C à 20 °C.
-                </p>
-
-                <p class="alert-counter">
-                    Compteur d'alertes :
-                    {% if incident_actif %}
-                        {{ incident_actif.alert_count }}
-                    {% else %}
-                        0
-                    {% endif %}
-                </p>
-
-                <a href="{% url 'historique_incidents' %}"
-                   class="card-button">
-                    Voir les incidents
-                </a>
-
-            </div>
-
-        </article>
-
-    </section>
-
-<hr>
-
-<h3>Commande LED (via MQTT)</h3>
-
-<button onclick="sendLed('ON')"
-        style="background:green;color:white;padding:10px;">
-    LED ON
-</button>
-
-<button onclick="sendLed('OFF')"
-        style="background:red;color:white;padding:10px;">
-    LED OFF
-</button>
-
-<p id="led_status"></p>
-
-<script>
-function sendLed(cmd) {
-    fetch(`/api/led/?cmd=${cmd}`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.status === "ok") {
-                document.getElementById("led_status").innerText =
-                    "Commande envoyée : " + data.cmd;
-            } else {
-                document.getElementById("led_status").innerText =
-                    "Erreur d'envoi";
-            }
-        })
-        .catch(error => {
-            document.getElementById("led_status").innerText =
-                "Erreur de connexion au serveur";
-        });
-}
-</script>
+    <!-- GRAPHIQUE HUMIDITE PLEINE LARGEUR -->
+    <div id="humidity-graph" class="graph-container graph-full hidden">
+        <canvas id="humidityChart"></canvas>
+    </div>
 
 </div>
+
+        <!-- ACQUITTEMENT -->
+        <div class="acknowledgement-section">
+
+            <h2>Acquittement</h2>
+
+            {% if incident_actif %}
+
+                <p class="incident-number">
+                    Incident {{ incident_actif.id }} à acquitter :
+                </p>
+
+                {% if operateur %}
+                    <form method="post" action="{% url 'acquitter_incident' %}">
+                        {% csrf_token %}
+
+                        <div class="current-ack">
+
+                            <label>
+                                ACK
+                                {% if operateur.role == 'TECH' %}
+                                    <input type="checkbox"
+                                           disabled
+                                           {% if incident_actif.ack1 %}checked{% endif %}>
+                                {% elif operateur.role == 'MANAGER' %}
+                                    <input type="checkbox"
+                                           disabled
+                                           {% if incident_actif.ack2 %}checked{% endif %}>
+                                {% elif operateur.role == 'CEO' %}
+                                    <input type="checkbox"
+                                           disabled
+                                           {% if incident_actif.ack3 %}checked{% endif %}>
+                                {% endif %}
+                            </label>
+
+                        </div>
+
+                        <label for="commentaire" class="comment-label">
+                            Commentaire
+                        </label>
+
+                        <textarea
+                            name="commentaire"
+                            id="commentaire"
+                            rows="4"
+                            placeholder="Écrire votre commentaire..."
+                            {% if operateur.role == 'TECH' and incident_actif.ack1 %}
+                                disabled
+                            {% elif operateur.role == 'MANAGER' and incident_actif.ack2 %}
+                                disabled
+                            {% elif operateur.role == 'CEO' and incident_actif.ack3 %}
+                                disabled
+                            {% endif %}
+                        ></textarea>
+
+                        <button type="submit"
+                                class="validate-btn"
+                                {% if operateur.role == 'TECH' and incident_actif.ack1 %}
+                                    disabled
+                                {% elif operateur.role == 'MANAGER' and incident_actif.ack2 %}
+                                    disabled
+                                {% elif operateur.role == 'CEO' and incident_actif.ack3 %}
+                                    disabled
+                                {% endif %}>
+                            Valider
+                        </button>
+
+                    </form>
+                {% else %}
+                    <p>Votre compte n'est pas associé à un opérateur.</p>
+                {% endif %}
+
+            {% else %}
+                <p class="no-incident">
+                    Aucun incident à acquitter.
+                </p>
+            {% endif %}
+
+            <!-- MESSAGES DJANGO -->
+            {% if messages %}
+                {% for message in messages %}
+                    <p class="django-message {{ message.tags }}">
+                        {{ message }}
+                    </p>
+                {% endfor %}
+            {% endif %}
+
+        </div>
+
+    </div>
+
+
+    <!-- COLONNE DROITE -->
+    <div class="right-panel">
+
+        <!-- INCIDENT ACTIF -->
+        <div class="active-incident">
+
+            {% if incident_actif %}
+
+                <h2>Incident en cours</h2>
+
+                <p class="incident-info">
+                    Âge :
+                    <strong>{{ incident_actif.debut|timesince }}</strong>
+                </p>
+
+                <p class="incident-info">
+                    Temp max / min :
+                    <strong>
+                        {{ incident_actif.temperature_max }} °C /
+                        {{ incident_actif.temperature_min }} °C
+                    </strong>
+                </p>
+
+                <div class="ack-status">
+                    <label>
+                        ACK1
+                        <input type="checkbox"
+                               disabled
+                               {% if incident_actif.ack1 %}checked{% endif %}>
+                    </label>
+
+                    <label>
+                        ACK2
+                        <input type="checkbox"
+                               disabled
+                               {% if incident_actif.ack2 %}checked{% endif %}>
+                    </label>
+
+                    <label>
+                        ACK3
+                        <input type="checkbox"
+                               disabled
+                               {% if incident_actif.ack3 %}checked{% endif %}>
+                    </label>
+                </div>
+
+            {% else %}
+
+                <h2 class="no-active-incident">
+                    Aucun incident en cours
+                </h2>
+
+            {% endif %}
+
+        </div>
+
+
+        <!-- COMMENTAIRES -->
+        <div class="comments-section">
+
+            <h2>Commentaires</h2>
+
+            {% if incident_actif %}
+
+                {% if incident_actif.message1 %}
+                    <div class="operator-comment">
+                        <strong>ACK1 :</strong>
+                        <p>{{ incident_actif.message1 }}</p>
+                    </div>
+                {% endif %}
+
+                {% if incident_actif.message2 %}
+                    <div class="operator-comment">
+                        <strong>ACK2 :</strong>
+                        <p>{{ incident_actif.message2 }}</p>
+                    </div>
+                {% endif %}
+
+                {% if incident_actif.message3 %}
+                    <div class="operator-comment">
+                        <strong>ACK3 :</strong>
+                        <p>{{ incident_actif.message3 }}</p>
+                    </div>
+                {% endif %}
+
+                {% if not incident_actif.message1 and not incident_actif.message2 and not incident_actif.message3 %}
+                    <p class="no-comments">Aucun commentaire.</p>
+                {% endif %}
+
+            {% else %}
+                <p class="no-comments">Aucun commentaire.</p>
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+
+{% block scripts %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+let temperatureChart = null;
+let humidityChart = null;
+
+
+// AFFICHER / MASQUER LES GRAPHIQUES
+function toggleGraph(type) {
+
+    const graphContainer = document.getElementById(type + '-graph');
+
+    graphContainer.classList.toggle('hidden');
+
+    if (!graphContainer.classList.contains('hidden')) {
+
+        if (type === 'temperature' && temperatureChart === null) {
+            chargerGraphique('temperature');
+        }
+
+        if (type === 'humidity' && humidityChart === null) {
+            chargerGraphique('humidity');
+        }
+    }
+}
+
+
+// CHARGEMENT DES GRAPHIQUES
+function chargerGraphique(type) {
+
+    fetch("{% url 'json' %}")
+        .then(response => {
+            if (!response.ok) {
+                throw new Error("Erreur lors de la récupération des mesures");
+            }
+            return response.json();
+        })
+        .then(result => {
+
+            const mesures = result.data || [];
+
+            // Les mesures sont affichées dans l'ordre chronologique
+            mesures.reverse();
+
+            const labels = mesures.map(item => {
+
+                const date = new Date(item.dt);
+
+                return date.toLocaleString('fr-FR', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            });
+
+            const values = mesures.map(item => {
+                return type === 'temperature'
+                    ? item.temp
+                    : item.hum;
+            });
+
+            const canvas = document.getElementById(
+                type === 'temperature'
+                    ? 'temperatureChart'
+                    : 'humidityChart'
+            );
+
+            const isTemperature = type === 'temperature';
+
+            const chart = new Chart(canvas, {
+
+                type: 'line',
+
+                data: {
+                    labels: labels,
+
+                    datasets: [{
+                        label: isTemperature
+                            ? 'Température (°C)'
+                            : 'Humidité (%)',
+
+                        data: values,
+
+                        borderColor: isTemperature
+                            ? '#4569c7'
+                            : '#159b8c',
+
+                        backgroundColor: isTemperature
+                            ? 'rgba(69, 105, 199, 0.12)'
+                            : 'rgba(21, 155, 140, 0.12)',
+
+                        borderWidth: 3,
+
+                        pointRadius: 3,
+
+                        pointHoverRadius: 7,
+
+                        pointBackgroundColor: isTemperature
+                            ? '#4569c7'
+                            : '#159b8c',
+
+                        tension: 0.3,
+
+                        fill: true
+                    }]
+                },
+
+                options: {
+
+                    responsive: true,
+
+                    maintainAspectRatio: false,
+
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+
+                    plugins: {
+
+                        legend: {
+                            display: true,
+
+                            position: 'top',
+
+                            labels: {
+                                font: {
+                                    size: 15,
+                                    weight: 'bold'
+                                },
+
+                                padding: 20
+                            }
+                        },
+
+                        tooltip: {
+                            titleFont: {
+                                size: 14
+                            },
+
+                            bodyFont: {
+                                size: 14
+                            }
+                        }
+                    },
+
+                    scales: {
+
+                        x: {
+                            display: true,
+
+                            grid: {
+                                display: false
+                            },
+
+                            ticks: {
+                                maxTicksLimit: 12,
+
+                                maxRotation: 45,
+
+                                minRotation: 0,
+
+                                font: {
+                                    size: 12
+                                }
+                            },
+
+                            title: {
+                                display: true,
+
+                                text: 'Date et heure',
+
+                                font: {
+                                    size: 14,
+                                    weight: 'bold'
+                                }
+                            }
+                        },
+
+                        y: {
+
+                            beginAtZero: false,
+
+                            grid: {
+                                color: '#e5eaf1'
+                            },
+
+                            ticks: {
+                                font: {
+                                    size: 13
+                                }
+                            },
+
+                            title: {
+                                display: true,
+
+                                text: isTemperature
+                                    ? 'Température (°C)'
+                                    : 'Humidité (%)',
+
+                                font: {
+                                    size: 14,
+                                    weight: 'bold'
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            if (isTemperature) {
+                temperatureChart = chart;
+            } else {
+                humidityChart = chart;
+            }
+
+        })
+        .catch(error => {
+            console.error("Erreur de chargement du graphique :", error);
+        });
+}
+
+
+// COMMANDE LED MQTT
+function sendLed(cmd) {
+
+    fetch("{% url 'api_led' %}?cmd=" + cmd)
+        .then(response => response.json())
+        .then(data => {
+            console.log(data);
+        })
+        .catch(error => {
+            console.error("Erreur MQTT :", error);
+        });
+}
+// ==========================================
+// VERIFICATION AUTOMATIQUE DES RAPPELS EMAIL
+// ==========================================
+
+function verifierRappelEmail() {
+
+    fetch("{% url 'verifier_rappel_email' %}")
+        .then(response => {
+            if (!response.ok) {
+                throw new Error("Erreur de vérification");
+            }
+
+            return response.json();
+        })
+        .then(data => {
+            console.log("Rappel email :", data.status);
+        })
+        .catch(error => {
+            console.error("Erreur rappel email :", error);
+        });
+}
+
+
+// Vérification immédiate
+verifierRappelEmail();
+
+// Vérification toutes les 30 secondes
+setInterval(verifierRappelEmail, 30000);
+
+</script>
+
 
 {% endblock %}

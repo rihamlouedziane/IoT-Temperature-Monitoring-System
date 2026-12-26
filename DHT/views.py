@@ -1,79 +1,228 @@
 
 from datetime import datetime, timedelta
-from collections import defaultdict
+import json
+from urllib.request import Request, urlopen
 
-from django.shortcuts import render
-from django.http import HttpResponse
+from django.shortcuts import render, get_object_or_404, redirect
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
+from django.conf import settings
+from django.views.decorators.http import require_GET, require_POST
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.core.mail import send_mail
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
-from .models import Dht11, Incident
-from django.contrib.auth import login, logout
-from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.models import User, Group
-from django.contrib.auth.decorators import user_passes_test
-from django.contrib import messages
-from django.shortcuts import render, redirect
-from django.views.decorators.http import require_POST
+from .models import Dht11, Incident, Operateur, RappelEmail
 
-from .forms import AdminCreateUserForm, RoleForm
-from django.shortcuts import render, get_object_or_404
-from django.db.models import Count
-from django.core import signing
-from .models import Incident, IncidentAlert, AlertDelivery, OperatorResponse
-from django.http import JsonResponse
-from django.conf import settings
-from django.views.decorators.http import require_GET
 import paho.mqtt.publish as publish
 
+
+# ==========================================
+# 1. TABLEAU DE BORD
+# ==========================================
+
+@login_required
 def dashboard(request):
-    # Dernière mesure du capteur
+
     derniere_mesure = Dht11.objects.order_by('-dt').first()
 
-    # Calcul de l'âge de la dernière mesure
     age = None
+
     if derniere_mesure and derniere_mesure.dt:
         difference = timezone.now() - derniere_mesure.dt
         age = max(0, int(difference.total_seconds()))
 
-    # Récupérer l'incident actuellement actif
     incident_actif = Incident.objects.filter(
-        status='ACTIVE'
-    ).order_by('-started_at').first()
+        en_cours=True
+    ).order_by('-debut').first()
 
-    # Récupérer les 10 derniers incidents
-    incidents = Incident.objects.order_by(
-        '-started_at'
-    )[:10]
+    incidents = Incident.objects.order_by('-debut')[:10]
 
-    # Données envoyées au template
+    operateur = Operateur.objects.filter(
+        user=request.user
+    ).first()
+
     context = {
         'mesure': derniere_mesure,
         'age': age,
         'incident_actif': incident_actif,
         'incidents': incidents,
+        'operateur': operateur,
     }
 
     return render(request, 'dashboard.html', context)
 
 
+# ==========================================
+# 2. RAPPELS EMAIL ET TELEGRAM
+# ==========================================
+
+@login_required
+@require_GET
+def verifier_rappel_email(request):
+
+    incident = Incident.objects.filter(
+        en_cours=True
+    ).order_by('-debut').first()
+
+    if incident is None:
+        return JsonResponse({
+            "status": "aucun_incident"
+        })
+
+    rappel, created = RappelEmail.objects.get_or_create(
+        user=request.user,
+        incident=incident
+    )
+
+    maintenant = timezone.now()
+
+    # Premier envoi immédiat, puis toutes les minutes
+    if (
+        rappel.dernier_envoi is not None
+        and maintenant - rappel.dernier_envoi < timedelta(minutes=5)
+    ):
+        return JsonResponse({
+            "status": "attente"
+        })
+
+    message = (
+        f"ALERTE TEMPERATURE - Incident #{incident.id}\n\n"
+        f"Bonjour {request.user.username},\n\n"
+        f"Un incident de température est toujours en cours.\n\n"
+        f"Température minimale : {incident.temperature_min} °C\n"
+        f"Température maximale : {incident.temperature_max} °C\n"
+        f"Plage autorisée : 2 à 15 °C.\n\n"
+        f"Veuillez intervenir."
+    )
+
+    email_envoye = False
+    telegram_envoye = False
+    erreurs = []
+
+    # ======================================
+    # ENVOI EMAIL A L'UTILISATEUR CONNECTE
+    # ======================================
+
+    email = request.user.email
+
+    if email:
+
+        try:
+            send_mail(
+                f"Alerte IoT - Incident #{incident.id}",
+                message,
+                settings.DEFAULT_FROM_EMAIL,
+                [email],
+                fail_silently=False
+            )
+
+            email_envoye = True
+            print("Email envoyé à :", email)
+
+        except Exception as e:
+            erreurs.append(f"Email : {str(e)}")
+            print("Erreur email :", e)
+
+    # ======================================
+    # ENVOI TELEGRAM AU CHAT ID GLOBAL
+    # ======================================
+
+    token = getattr(settings, "TELEGRAM_BOT_TOKEN", None)
+    chat_id = getattr(settings, "TELEGRAM_CHAT_ID", None)
+
+    if token and chat_id:
+
+        try:
+            url = f"https://api.telegram.org/bot{token}/sendMessage"
+
+            donnees = {
+                "chat_id": chat_id,
+                "text": "🚨 " + message
+            }
+
+            requete = Request(
+                url,
+                data=json.dumps(donnees).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json"
+                },
+                method="POST"
+            )
+
+            with urlopen(requete, timeout=10) as reponse:
+                resultat = json.loads(
+                    reponse.read().decode("utf-8")
+                )
+
+            if resultat.get("ok"):
+                telegram_envoye = True
+                print("Message Telegram envoyé.")
+            else:
+                erreurs.append("Telegram : envoi refusé par l'API.")
+                print("Erreur Telegram :", resultat)
+
+        except Exception as e:
+            erreurs.append(f"Telegram : {str(e)}")
+            print("Erreur Telegram :", e)
+
+    else:
+        erreurs.append("Configuration Telegram absente.")
+
+    # ======================================
+    # ENREGISTRER LA DATE DU DERNIER ENVOI
+    # ======================================
+
+    if email_envoye or telegram_envoye:
+
+        rappel.dernier_envoi = maintenant
+        rappel.save(update_fields=['dernier_envoi'])
+
+        return JsonResponse({
+            "status": "envoye",
+            "email": email_envoye,
+            "telegram": telegram_envoye
+        })
+
+    if not email and not (token and chat_id):
+        return JsonResponse({
+            "status": "configuration_absente",
+            "message": "Email et Telegram non configurés."
+        })
+
+    return JsonResponse({
+        "status": "erreur",
+        "details": erreurs
+    }, status=500)
+
+
+# ==========================================
+# 3. CALCUL DES PERIODES
+# ==========================================
 
 def obtenir_periode(periode, date_selection):
+
     if periode == 'jour':
         debut = date_selection
         fin = debut + timedelta(days=1)
 
     elif periode == 'semaine':
-        debut = date_selection - timedelta(days=date_selection.weekday())
+        debut = date_selection - timedelta(
+            days=date_selection.weekday()
+        )
         fin = debut + timedelta(days=7)
 
     elif periode == 'mois':
         debut = date_selection.replace(day=1)
 
         if debut.month == 12:
-            fin = debut.replace(year=debut.year + 1, month=1)
+            fin = debut.replace(
+                year=debut.year + 1,
+                month=1
+            )
         else:
             fin = debut.replace(month=debut.month + 1)
 
@@ -96,8 +245,13 @@ def obtenir_periode(periode, date_selection):
     return debut, fin, debut_dt, fin_dt
 
 
+# ==========================================
+# 4. STATISTIQUES
+# ==========================================
 
+@login_required
 def statistiques(request):
+
     periode = request.GET.get('periode', 'jour')
 
     if periode not in ['jour', 'semaine', 'mois', 'annee']:
@@ -116,7 +270,6 @@ def statistiques(request):
         periode, date_selection
     )
 
-    # Récupérer toutes les mesures individuelles
     mesures = Dht11.objects.filter(
         dt__gte=debut_dt,
         dt__lt=fin_dt,
@@ -129,7 +282,6 @@ def statistiques(request):
     for mesure in mesures:
         date_locale = timezone.localtime(mesure.dt)
 
-        # Date et heure complètes pour chaque mesure
         labels.append(
             date_locale.strftime('%d/%m/%Y %H:%M:%S')
         )
@@ -145,8 +297,13 @@ def statistiques(request):
     })
 
 
+# ==========================================
+# 5. DETAIL D'UNE JOURNEE
+# ==========================================
 
+@login_required
 def detail_jour(request, date_jour):
+
     try:
         jour = datetime.strptime(
             date_jour, '%Y-%m-%d'
@@ -154,7 +311,9 @@ def detail_jour(request, date_jour):
     except ValueError:
         return HttpResponse("Date invalide", status=400)
 
-    debut, fin, debut_dt, fin_dt = obtenir_periode('jour', jour)
+    debut, fin, debut_dt, fin_dt = obtenir_periode(
+        'jour', jour
+    )
 
     mesures = Dht11.objects.filter(
         dt__gte=debut_dt,
@@ -168,7 +327,13 @@ def detail_jour(request, date_jour):
     })
 
 
+# ==========================================
+# 6. EXPORT EXCEL
+# ==========================================
+
+@login_required
 def exporter_excel(request):
+
     periode = request.GET.get('periode', 'jour')
 
     if periode not in ['jour', 'semaine', 'mois', 'annee']:
@@ -235,247 +400,144 @@ def exporter_excel(request):
 
     return reponse
 
+
 # ==========================================
-# ADMINISTRATION
+# 7. HISTORIQUE DES INCIDENTS
 # ==========================================
 
-def admin_login(request):
+@login_required
+def historique_incidents(request):
 
-    if request.user.is_authenticated and request.user.is_staff:
-        return redirect("admin_dashboard")
+    incidents = Incident.objects.order_by('-debut')
 
-    form = AuthenticationForm(
-        request,
-        data=request.POST or None
+    return render(request, 'historique.html', {
+        'incidents': incidents,
+    })
+
+
+# ==========================================
+# 8. DETAIL D'UN INCIDENT
+# ==========================================
+
+@login_required
+def detail_incident(request, incident_id):
+
+    incident = get_object_or_404(
+        Incident,
+        id=incident_id
     )
 
-    if request.method == "POST" and form.is_valid():
+    fin_calcul = incident.fin or timezone.now()
 
-        utilisateur = form.get_user()
+    mesures_hors_plage = Dht11.objects.filter(
+        dt__gte=incident.debut,
+        dt__lte=fin_calcul,
+        temp__isnull=False
+    ).exclude(
+        temp__gte=2,
+        temp__lte=15
+    ).count()
 
-        if utilisateur.is_staff:
-            login(request, utilisateur)
-            return redirect("admin_dashboard")
+    return render(request, 'detail_incident.html', {
+        'incident': incident,
+        'mesures_hors_plage': mesures_hors_plage,
+    })
 
+
+# ==========================================
+# 9. ACQUITTEMENT ACK
+# ==========================================
+
+@login_required
+@require_POST
+def acquitter_incident(request):
+
+    incident = Incident.objects.filter(
+        en_cours=True
+    ).order_by('-debut').first()
+
+    if incident is None:
+        messages.error(request, "Aucun incident en cours.")
+        return redirect('dashboard')
+
+    operateur = Operateur.objects.filter(
+        user=request.user
+    ).first()
+
+    if operateur is None:
         messages.error(
             request,
-            "Vous n'avez pas les droits d'administration."
+            "Votre compte n'est pas associé à un opérateur."
         )
+        return redirect('dashboard')
 
-    return render(
-        request,
-        "administration/login.html",
-        {"form": form}
-    )
+    commentaire = request.POST.get(
+        'commentaire', ''
+    ).strip()
 
-
-def administrateur_requis(user):
-    return user.is_authenticated and user.is_staff
-
-
-@user_passes_test(
-    administrateur_requis,
-    login_url="admin_login"
-)
-def admin_dashboard(request):
-
-    context = {
-        "nombre_utilisateurs": User.objects.count(),
-        "nombre_roles": Group.objects.count(),
-        "utilisateurs_actifs": User.objects.filter(
-            is_active=True
-        ).count(),
-    }
-
-    return render(
-        request,
-        "administration/dashboard.html",
-        context
-    )
-
-
-@user_passes_test(
-    administrateur_requis,
-    login_url="admin_login"
-)
-def admin_users(request):
-
-    utilisateurs = User.objects.prefetch_related(
-        "groups"
-    ).order_by("-date_joined")
-
-    return render(
-        request,
-        "administration/utilisateurs.html",
-        {"utilisateurs": utilisateurs}
-    )
-
-
-@user_passes_test(
-    administrateur_requis,
-    login_url="admin_login"
-)
-def admin_add_user(request):
-
-    form = AdminCreateUserForm(
-        request.POST or None
-    )
-
-    if request.method == "POST" and form.is_valid():
-
-        utilisateur = form.save()
-
-        role = form.cleaned_data.get("role")
-
-        if role:
-            utilisateur.groups.add(role)
-
-        messages.success(
+    if not commentaire:
+        messages.error(
             request,
-            "Utilisateur ajouté avec succès."
+            "Veuillez écrire un commentaire."
         )
+        return redirect('dashboard')
 
-        return redirect("admin_users")
+    correspondance = {
+        'TECH': ('ack1', 'message1'),
+        'MANAGER': ('ack2', 'message2'),
+        'CEO': ('ack3', 'message3'),
+    }
 
-    return render(
-        request,
-        "administration/ajouter_utilisateur.html",
-        {"form": form}
-    )
+    champs = correspondance.get(operateur.role)
 
+    if champs is None:
+        messages.error(request, "Rôle non autorisé.")
+        return redirect('dashboard')
 
-@user_passes_test(
-    administrateur_requis,
-    login_url="admin_login"
-)
-def admin_roles(request):
+    champ_ack, champ_message = champs
 
-    form = RoleForm(request.POST or None)
-
-    if request.method == "POST" and form.is_valid():
-
-        form.save()
-
-        messages.success(
+    if getattr(incident, champ_ack):
+        messages.error(
             request,
-            "Rôle créé avec succès."
+            "Vous avez déjà acquitté cet incident."
         )
+        return redirect('dashboard')
 
-        return redirect("admin_roles")
+    setattr(incident, champ_ack, True)
+    setattr(incident, champ_message, commentaire)
 
-    roles = Group.objects.all().order_by("name")
+    incident.save()
 
-    return render(
+    messages.success(
         request,
-        "administration/roles.html",
-        {
-            "form": form,
-            "roles": roles
-        }
+        "Votre acquittement a été enregistré."
     )
 
-def historique_incidents(request):
-    incidents = Incident.objects.order_by('-started_at')
-
-    context = {
-        'incidents': incidents,
-    }
-
-    return render(request, 'historique.html', context)
+    return redirect('dashboard')
 
 
-def detail_incident(request, incident_id):
-    incident = get_object_or_404(Incident, id=incident_id)
+# ==========================================
+# 10. ANCIENNE ROUTE DE REPONSE
+# ==========================================
 
-    alertes = IncidentAlert.objects.filter(
-        incident=incident
-    ).order_by('counter')
-
-    notifications = AlertDelivery.objects.filter(
-        alert__incident=incident
-    ).select_related(
-        'alert', 'operator'
-    ).order_by('alert__counter', 'operator__name')
-
-    reponses = OperatorResponse.objects.filter(
-        incident=incident
-    ).select_related(
-        'operator'
-    ).order_by('responded_at')
-
-    alertes_par_operateur = AlertDelivery.objects.filter(
-        alert__incident=incident
-    ).values(
-        'operator__name'
-    ).annotate(
-        nombre_alertes=Count('id')
-    ).order_by('operator__name')
-
-    context = {
-        'incident': incident,
-        'alertes': alertes,
-        'notifications': notifications,
-        'reponses': reponses,
-        'alertes_par_operateur': alertes_par_operateur,
-    }
-
-    return render(request, 'detail_incident.html', context)
-
-
-
+@login_required
 def repondre_alerte(request):
-    token = request.GET.get("token") or request.POST.get("token")
 
-    if not token:
-        return HttpResponse("Lien invalide.", status=400)
-
-    try:
-        data = signing.loads(
-            token,
-            salt="operator-alert-response",
-            max_age=7 * 24 * 60 * 60
-        )
-    except signing.BadSignature:
-        return HttpResponse("Lien invalide ou expiré.", status=400)
-
-    delivery = get_object_or_404(
-        AlertDelivery.objects.select_related("alert__incident", "operator"),
-        id=data["delivery_id"]
+    return HttpResponse(
+        "Cette ancienne fonction sera remplacée "
+        "par le système ACK du TP.",
+        status=410
     )
 
-    if request.method == "POST":
-        if not delivery.acknowledged_at:
-            delivery.acknowledged_at = timezone.now()
-            delivery.operator_message = request.POST.get(
-                "operator_message", ""
-            ).strip()
 
-            delivery.save(update_fields=[
-                "acknowledged_at",
-                "operator_message"
-            ])
+# ==========================================
+# 11. COMMANDE MQTT DE LA LED
+# ==========================================
 
-        return redirect("dashboard")
-
-    context = {
-        "delivery": delivery,
-        "incident": delivery.alert.incident,
-        "alerte": delivery.alert,
-        "operateur": delivery.operator,
-    }
-
-    return render(request, "repondre_alerte.html", context)
-
-
-@require_POST
-def admin_logout(request):
-
-    logout(request)
-
-    return redirect("admin_login")
-
+@login_required
 @require_GET
 def api_led(request):
+
     cmd = request.GET.get("cmd", "").upper()
 
     if cmd not in ["ON", "OFF"]:

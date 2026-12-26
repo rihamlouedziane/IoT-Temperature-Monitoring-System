@@ -1,98 +1,169 @@
 
 {% extends 'base.html' %}
 
-{% block title %}Historique des incidents{% endblock %}
+{% block title %}Incidents Cold Chain{% endblock %}
 
 {% block content %}
 
-<div class="dashboard">
+<div class="incidents-page">
 
-    <section class="welcome">
-        <div>
-            <span class="eyebrow">SUIVI ET ARCHIVAGE</span>
-            <h2>Historique des incidents</h2>
-            <p>Consultez les incidents enregistrés et leurs détails.</p>
-        </div>
+    <!-- EN-TETE -->
+    <div class="incidents-header">
 
-        <a class="primary-button" href="{% url 'dashboard' %}">
+        <h1>Incidents Cold Chain</h1>
+
+        <p class="incidents-user">
+            {{ request.user.username }}
+
+            {% if operateur %}
+                - {{ operateur.get_role_display }}
+            {% endif %}
+        </p>
+
+        <a href="{% url 'dashboard' %}" class="back-dashboard">
             ← Retour au dashboard
         </a>
-    </section>
 
-    <section class="dashboard-panel">
+    </div>
 
-        <div class="panel-heading">
-            <h3>Liste des incidents</h3>
-            <span>{{ incidents|length }} incident(s)</span>
+
+    <!-- STATISTIQUES -->
+    <div class="incident-statistics">
+
+        <div class="stat-card">
+            <strong>{{ nombre_en_cours }}</strong>
+            <span>En cours</span>
         </div>
 
-        <div class="table-responsive">
-            <table class="incident-table">
-                <thead>
-                    <tr>
-                        <th>Incident</th>
-                        <th>Date de début</th>
-                        <th>Date de fin</th>
-                        <th>Température maximale</th>
-                        <th>Compteurs</th>
-                        <th>État</th>
-                        <th>Détails</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    {% for incident in incidents %}
-                    <tr>
-                        <td>#{{ incident.id }}</td>
-
-                        <td>
-                            {{ incident.started_at|date:"d/m/Y H:i" }}
-                        </td>
-
-                        <td>
-                            {% if incident.ended_at %}
-                                {{ incident.ended_at|date:"d/m/Y H:i" }}
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-
-                        <td>{{ incident.max_temperature }} °C</td>
-
-                        <td>{{ incident.alert_count }}</td>
-
-                        <td>
-                            {% if incident.status == 'ACTIVE' %}
-                                <span class="status-badge danger-badge">
-                                    En cours
-                                </span>
-                            {% else %}
-                                <span class="status-badge normal-badge">
-                                    Terminé
-                                </span>
-                            {% endif %}
-                        </td>
-
-                        <td>
-                            <a class="primary-button"
-                               href="{% url 'detail_incident' incident.id %}">
-                                Consulter →
-                            </a>
-                        </td>
-                    </tr>
-
-                    {% empty %}
-                    <tr>
-                        <td colspan="7" class="empty-message">
-                            Aucun incident enregistré.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <div class="stat-card">
+            <strong>{{ nombre_clotures }}</strong>
+            <span>Clôturés</span>
         </div>
 
-    </section>
+    </div>
+
+
+    <!-- TABLEAU DES INCIDENTS -->
+    <div class="incidents-table-container">
+
+        <table class="incidents-table">
+
+            <thead>
+                <tr>
+                    <th>N°</th>
+                    <th>Statut</th>
+                    <th>Début</th>
+                    <th>Fin</th>
+                    <th>Durée</th>
+                    <th>Min / Max</th>
+                    <th>ACK1</th>
+                    <th>ACK2</th>
+                    <th>ACK3</th>
+                    <th>Messages</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for incident in incidents %}
+
+                <tr>
+
+                    <td>
+                        <a href="{% url 'detail_incident' incident.id %}"
+                           class="incident-number-link">
+                            #{{ incident.id }}
+                        </a>
+                    </td>
+
+                    <td>
+                        {% if incident.en_cours %}
+                            <span class="incident-badge ongoing">
+                                En cours
+                            </span>
+                        {% else %}
+                            <span class="incident-badge closed">
+                                Clôturé
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {{ incident.debut|date:"d/m/Y H:i:s" }}
+                    </td>
+
+                    <td>
+                        {% if incident.fin %}
+                            {{ incident.fin|date:"d/m/Y H:i:s" }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if incident.duree %}
+                            {{ incident.duree }}
+                        {% elif incident.en_cours %}
+                            Non terminée
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {{ incident.temperature_min|floatformat:1 }} /
+                        {{ incident.temperature_max|floatformat:1 }} °C
+                    </td>
+
+                    <td>
+                        {% if incident.ack1 %}Oui{% else %}Non{% endif %}
+                    </td>
+
+                    <td>
+                        {% if incident.ack2 %}Oui{% else %}Non{% endif %}
+                    </td>
+
+                    <td>
+                        {% if incident.ack3 %}Oui{% else %}Non{% endif %}
+                    </td>
+
+                    <td class="incident-messages">
+
+                        {% if incident.message1 %}
+                            <div>ACK1 : {{ incident.message1 }}</div>
+                        {% endif %}
+
+                        {% if incident.message2 %}
+                            <div>ACK2 : {{ incident.message2 }}</div>
+                        {% endif %}
+
+                        {% if incident.message3 %}
+                            <div>ACK3 : {{ incident.message3 }}</div>
+                        {% endif %}
+
+                        {% if not incident.message1 and not incident.message2 and not incident.message3 %}
+                            -
+                        {% endif %}
+
+                    </td>
+
+                </tr>
+
+                {% empty %}
+
+                <tr>
+                    <td colspan="10" class="empty-incidents">
+                        Aucun incident enregistré.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
 
 </div>
 

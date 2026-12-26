@@ -1,0 +1,68 @@
+
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion - Cold Chain</title>
+
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+
+<body class="login-page">
+
+    <div class="login-container">
+
+        <div class="login-header">
+            <div class="login-icon">❄</div>
+            <h1>Cold Chain</h1>
+            <p>Système de surveillance environnementale</p>
+        </div>
+
+        <div class="login-content">
+
+            <h2>Connexion</h2>
+            <p class="login-description">
+                Connectez-vous pour accéder au tableau de bord.
+            </p>
+
+            {% if form.errors %}
+                <div class="login-error">
+                    Nom d'utilisateur ou mot de passe incorrect.
+                </div>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+
+                <div class="login-field">
+                    <label for="{{ form.username.id_for_label }}">
+                        Nom d'utilisateur
+                    </label>
+                    {{ form.username }}
+                </div>
+
+                <div class="login-field">
+                    <label for="{{ form.password.id_for_label }}">
+                        Mot de passe
+                    </label>
+                    {{ form.password }}
+                </div>
+
+                <button type="submit" class="login-button">
+                    Se connecter
+                </button>
+            </form>
+
+        </div>
+
+        <div class="login-footer">
+            Cold Chain Monitoring System
+        </div>
+
+    </div>
+
+</body>
+</html>

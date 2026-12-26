@@ -162,3 +162,8 @@ MQTT_PORT = 1883
 
 MQTT_TOPIC_DHT = "sensors/+/dht11"
 MQTT_TOPIC_LED_FMT = "devices/{device_id}/cmd/led"
+
+
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'dashboard'
+LOGOUT_REDIRECT_URL = 'login'
