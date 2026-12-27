@@ -19,6 +19,9 @@ from .models import Dht11, Incident, Operateur, RappelEmail
 
 import paho.mqtt.publish as publish
 
+# Import du système de prédiction IA
+from .ml_prediction import predict_temperature
+
 
 # ==========================================
 # 1. TABLEAU DE BORD
@@ -34,6 +37,14 @@ def dashboard(request):
     if derniere_mesure and derniere_mesure.dt:
         difference = timezone.now() - derniere_mesure.dt
         age = max(0, int(difference.total_seconds()))
+
+    # Prédiction de température dans 15 minutes
+    prediction_temperature = None
+
+    try:
+        prediction_temperature = predict_temperature()
+    except Exception as e:
+        print("Erreur de prédiction IA :", e)
 
     incident_actif = Incident.objects.filter(
         en_cours=True
@@ -51,6 +62,7 @@ def dashboard(request):
         'incident_actif': incident_actif,
         'incidents': incidents,
         'operateur': operateur,
+        'prediction_temperature': prediction_temperature,
     }
 
     return render(request, 'dashboard.html', context)
@@ -80,7 +92,7 @@ def verifier_rappel_email(request):
 
     maintenant = timezone.now()
 
-    # Premier envoi immédiat, puis toutes les minutes
+    # Premier envoi immédiat, puis toutes les 5 minutes
     if (
         rappel.dernier_envoi is not None
         and maintenant - rappel.dernier_envoi < timedelta(minutes=5)
@@ -110,7 +122,6 @@ def verifier_rappel_email(request):
     email = request.user.email
 
     if email:
-
         try:
             send_mail(
                 f"Alerte IoT - Incident #{incident.id}",
@@ -135,7 +146,6 @@ def verifier_rappel_email(request):
     chat_id = getattr(settings, "TELEGRAM_CHAT_ID", None)
 
     if token and chat_id:
-
         try:
             url = f"https://api.telegram.org/bot{token}/sendMessage"
 

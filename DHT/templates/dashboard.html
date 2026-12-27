@@ -96,6 +96,22 @@
             📈 Graphique
         </button>
     </div>
+    <!-- PREDICTION IA -->
+<div class="measurement-card">
+    <h2>🤖 Prédiction IA</h2>
+
+    <div class="measurement-value">
+        {% if prediction_temperature != None %}
+            {{ prediction_temperature }} °C
+        {% else %}
+            -- °C
+        {% endif %}
+    </div>
+
+    <p class="measurement-age">
+        Température prévue dans 15 minutes
+    </p>
+</div>
 
     <!-- GRAPHIQUE TEMPERATURE PLEINE LARGEUR -->
     <div id="temperature-graph" class="graph-container graph-full hidden">
